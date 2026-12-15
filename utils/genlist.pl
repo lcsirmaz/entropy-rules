@@ -26,7 +26,7 @@ sub read_supplist {
     open(FILE,$file) || die "Cannot open suppressed file $file\n";
     my $cnt=0;
     while(<FILE>){
-        if(/^superseded: ([^\s]+) by [^\s]+ \(eq\_/ ){
+        if(/^superseded: ([^\s]+) by [^\s]+ \(eq\)/ ){
             $suppeq{$1}=1;
             $cnt++;
         } elsif(/^superseded: ([^\s]+) by/) {
@@ -66,20 +66,30 @@ sub read_ruletxt {
 }
 
 my @list=();
+my %basefile=();
 
 sub add_file {
     my $file=shift;
     my $base=$file; $base =~ s/^.*\///g; $base =~ s/\..*$//;
+    # CHANGE: labels are "base/label", so two files with the same base name would mix up their superseded entries
+    die "Files $basefile{$base} and $file have the same base name \"$base\"; their labels would collide\n"
+        if(defined $basefile{$base} && $basefile{$base} ne $file);
+    $basefile{$base}=$file;
     open(FILE,$file) || die "Cannot open file $file\n";
     while(<FILE>){
         chomp;
         next if(/^#/);
         next if(/^$/);
         my @a=split(/,\s*/,$_);
+        die "Wrong line in file $file\n" if(scalar @a < 13);
+        if(! defined $a[12]){ $a[12]=""; }
+        if($a[12] =~ /^\s*([^\s]+)\s/){ 
+              ## get the first non-empty part of it
+              $a[12]=$1;
+        }
         for my $i(0..-1+scalar @a){
             $a[$i] =~ s/\s//g;
         }
-        die "Wrong line in file $file\n" if(scalar @a < 12);
 #         if($a[13]){ print "superseded: $_\n"; }
 #         if(defined $supplist{$a[12]}){ print "in supplist: $_\n";}
         my $label="$base/$a[12]";
@@ -90,7 +100,7 @@ sub add_file {
             ; # skip
         } elsif(defined $suppeq{$label}){
             ; #skip
-        }elsif(defined $supplist{$label}){
+        } elsif(defined $supplist{$label}){
             ; #skip
         } else {
             push @list,\@a;

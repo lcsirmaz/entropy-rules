@@ -59,6 +59,10 @@ sub read_ineq_file {
     $info->{hash}={} if(!defined $info->{hash});
     $info->{superseded}=() if(!defined $info->{superseded});
     my $base=$fname; $base =~ s/^.*\///g; $base =~ s/\..*$//;
+    # CHANGE: labels are "base/label", so two files with the same base name (e.g. two ineq.txt) would mix up their labels
+    die "Files $info->{basefile}->{$base} and $fname have the same base name \"$base\"; their labels would collide\n"
+        if(defined $info->{basefile}->{$base} && $info->{basefile}->{$base} ne $fname);
+    $info->{basefile}->{$base}=$fname;
     open(FILE,$fname) || die "Cannot open inequality file $fname for reading\n";
     while(<FILE>){
       next if(!/^\s*\d+,/ ); # comment line 
@@ -86,9 +90,8 @@ sub read_ineq_file {
           my $label="$base/$a[12]";
           $a[13]=$base;
           $a[14]=undef;
-          if(defined $info->{suppeq}->{$label}){
-              ; # skip this item, don't store
-          } elsif(defined $info->{supplist}->{$label}){
+          # CHANGE: an "(eq)" item is no longer dropped blindly; it is read as usual, and the hash test below drops it again only if its equal twin is really present in this run
+          if(defined $info->{supplist}->{$label}){
               push @{$info->{superseded}},\@a;
           } else {
               my $hash=$a[0]; for my $i(1..10){$hash.=",$a[$i]";}
@@ -236,7 +239,11 @@ print "total: ",scalar @{$info->{old}},",  superseded: ",
 
 my $progress=0;
 
+# CHANGE: the two passes are now a subroutine, so that they can be repeated after superseded items are restored
+sub main_passes {
+my ($info)=@_;
 for my $j(0..-1+scalar @{$info->{old}}){
+    next if($info->{old}[$j]->[14]); # CHANGE: skip items already marked; needed when the passes are repeated
     my $s=is_superseded($info,$j);
     if($s>=0){
         $info->{old}[$j]->[14]="S";
@@ -258,16 +265,37 @@ for my $j(0..-1+scalar @{$info->{old}}){
           " by  LP\n";
     }
 }
+}
+main_passes($info);
 exit 0 if(!defined($info->{superseded}));
 print "checking superseded ....\n"; $progress=0;
+my $restored=0;
 for my $j(0..-1+scalar @{$info->{superseded}}){
     next if($info->{superseded}[$j]->[14]);
 ## print "checking ($j) ",$info->{superseded}[$j]->[13],"/",$info->{superseded}[$j]->[12],"\n";
     $progress++;
     if($progress % 50 ==0){ print "progress: $progress\n"; }
-    next if(is_superseded($info,$j,1)>=0);
-    if(! run_lp($info,$j,1)){
-         print "NOT superseded: ",$info->{superseded}[$j]->[13],"/",$info->{superseded}[$j]->[12],
-            " by LP\n";
+    my $s=is_superseded($info,$j,1);
+    # CHANGE: items that are still superseded are printed again, so this output alone is a complete superseded list for genlist.pl -s
+    if($s>=0){
+        print "superseded: ",$info->{superseded}[$j]->[13],"/",$info->{superseded}[$j]->[12],
+          " by ",$info->{old}[$s]->[13],"/",$info->{old}[$s]->[12],"\n";
+        next;
     }
+    # CHANGE: an item that is no longer superseded is put back into the list instead of only being reported
+    print "restored: ",$info->{superseded}[$j]->[13],"/",$info->{superseded}[$j]->[12],
+        " is NOT superseded any more\n";
+    $info->{superseded}[$j]->[14]=undef;
+    push @{$info->{old}}, $info->{superseded}[$j];
+    $restored++;
+#    next if(is_superseded($info,$j,1)>=0);
+#    if(! run_lp($info,$j,1)){
+#         print "NOT superseded: ",$info->{superseded}[$j]->[13],"/",$info->{superseded}[$j]->[12],
+#            " by LP\n";
+#    }
+}
+# CHANGE: restored items may supersede, or be superseded by, the others, so the passes are run once more
+if($restored){
+    print "rechecking after $restored restored item(s)\n";
+    main_passes($info);
 }
