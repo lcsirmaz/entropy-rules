@@ -282,6 +282,11 @@ for my $j(0..-1+scalar @{$info->{superseded}}){
           " by ",$info->{old}[$s]->[13],"/",$info->{old}[$s]->[12],"\n";
         next;
     }
+    if(run_lp($info,$j,1)){
+        print "superseded: ",$info->{superseded}[$j]->[13],"/",$info->{superseded}[$j]->[12],
+          " by  LP\n";
+        next;
+    }
     # CHANGE: an item that is no longer superseded is put back into the list instead of only being reported
     print "restored: ",$info->{superseded}[$j]->[13],"/",$info->{superseded}[$j]->[12],
         " is NOT superseded any more\n";
