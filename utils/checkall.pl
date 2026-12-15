@@ -18,18 +18,23 @@
 use strict;
 
 sub print_usage {
-    print "Usage: checkall.pl <result> <ineq1> <ineq2> ...\n",
+    print "Usage: checkall.pl [-p <prefix>] <result> <ineq1> <ineq2> ... [-x <ineq> ...] \n",
           "   <result> contains vertices to be checked\n",
           "   <ineq?> files contain known entropy inequalities\n",
-          "Use '-x <ineq?>' to ignore consequences in <ineq?>\n",
+          "   <ineq> files listed after -x are consulted first\n",
           "The result file should be XXXX.res, and the first line\n",
-          "   of XXXX.vlp should contain the copy string.\n";
+          "of XXXX.vlp should contain the copy string. The label\n",
+          "is the basename of the result file.\n";
     exit 1;
 }
 
-my $ths=1000; my $ARGZ=0;
+my $ths=1000; my $ARGZ=0; my $prefix="";
 
 if(scalar @ARGV < 1){ print_usage(); }
+if($ARGV[0] eq "-p"){
+  if(scalar @ARGV<3){print_usage(); }
+  $prefix=$ARGV[1]; shift @ARGV; shift @ARGV;
+}
 if($ARGV[0] eq "-t"){
     if(scalar @ARGV<3 || $ARGV[1] !~ /^\d+$/){ print_usage(); }
     $ARGZ=2; $ths=0+$ARGV[1]; if($ths<10 || $ths>1000){print_usage();}
@@ -424,8 +429,7 @@ sub find_copy {
             }
             $info->{copy} =~ s/;$//;
         } elsif( $a=~/rule (\d.+) for/){
-            $info->{copy} = "rule$1"; # $info->{copy} =~ s/\.txt$//; 
-            $info->{id}="rule:";
+            $info->{copy} = "rule$1"; $info->{id}="rule:";
         } elsif( $a=~/double rule ([^\s]+)\.txt for/){
             $info->{copy} = $1; $info->{id}="9drule:";
         } elsif( $a=~/double rule ([^\s]+) for/){
@@ -441,6 +445,7 @@ sub find_copy {
         $info->{id} .= "$1." if( $thisdir =~ /iter([2-9])/ );
         $info->{id} .= "$1." if( $thisdir =~ /case([2-9])/ );
     }
+    $info->{id} .= $prefix;
     $fname =~ /([a-z\d]+)\.vlp$/;
     $info->{id} .= ($1//"");
 }
